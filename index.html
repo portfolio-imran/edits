@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Studio - Production Suite</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { 
+      background-color: #0b0f17; 
+      color: #e2e8f0; 
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+    }
+    .tab-active { 
+      border-color: #0ea5e9; 
+      color: #38bdf8; 
+      background-color: rgba(14, 165, 233, 0.12); 
+    }
+    .preview-box {
+      border: 1px dashed #334155;
+      background: #0f172a;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-6 max-w-3xl mx-auto min-h-screen flex flex-col justify-between">
+
+  <div>
+    <!-- Header -->
+    <div class="mb-5 border-b border-gray-800 pb-4">
+      <div class="flex items-center justify-between mb-3">
+        <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+          ⚡ AI Studio
+        </h1>
+        <span id="conn-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-red-950 text-red-400 border border-red-800">
+          Disconnected
+        </span>
+      </div>
+      <p class="text-xs text-gray-400 mb-3">Wan2.2 & ReActor Production Suite</p>
+
+      <!-- Colab Link Input & Save Button -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <input 
+            id="serverUrl" 
+            type="text" 
+            placeholder="Paste https://xxxx.trycloudflare.com" 
+            class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 transition"
+          />
+        </div>
+        <button 
+          onclick="saveAndVerifyUrl()" 
+          id="btn-save-url" 
+          class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-medium transition shadow flex items-center gap-1">
+          💾 Save & Connect
+        </button>
+      </div>
+    </div>
+
+    <!-- Mode Navigation -->
+    <div class="grid grid-cols-3 gap-2 mb-5 text-center text-xs font-medium">
+      <button onclick="setTab('edit')" id="tab-edit" class="tab-active py-2.5 rounded-lg border transition">
+        🎨 Image Edit
+      </button>
+      <button onclick="setTab('face')" id="tab-face" class="py-2.5 rounded-lg border border-gray-800 text-gray-400 hover:text-white transition">
+        👤 Face Swap
+      </button>
+      <button onclick="setTab('char')" id="tab-char" class="py-2.5 rounded-lg border border-gray-800 text-gray-400 hover:text-white transition">
+        🎭 Char Swap
+      </button>
+    </div>
+
+    <!-- Main Form Panel -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5 shadow-xl">
+      
+      <!-- 1. IMAGE EDIT -->
+      <div id="form-edit" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">SOURCE IMAGE</label>
+          <input type="file" id="edit-image" accept="image/*" onchange="previewMedia(this, 'edit-img-prev')" class="w-full text-xs text-gray-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:bg-gray-800 file:text-gray-200 hover:file:bg-gray-700 cursor-pointer" />
+          <div id="edit-img-prev-box" class="preview-box mt-2 rounded-lg p-2 hidden flex justify-center">
+            <img id="edit-img-prev" class="max-h-48 rounded object-contain" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">MODIFICATION PROMPT</label>
+          <textarea id="edit-prompt" rows="2" placeholder="e.g., cyberpunk neon lighting, change jacket to black leather, hyper-detailed 8k" class="w-full bg-gray-950 border border-gray-800 rounded-lg p-2.5 text-xs sm:text-sm text-gray-200 outline-none focus:border-sky-500"></textarea>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs font-semibold text-gray-300 mb-1">
+            <span>TRANSFORMATION STRENGTH</span>
+            <span id="denoise-val" class="text-sky-400 font-mono">0.55</span>
+          </div>
+          <input type="range" id="edit-denoise" min="0.2" max="0.9" step="0.05" value="0.55" oninput="document.getElementById('denoise-val').innerText = this.value" class="w-full accent-sky-500 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- 2. VIDEO FACE SWAP -->
+      <div id="form-face" class="space-y-4 hidden">
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">TARGET VIDEO (.MP4)</label>
+          <input type="file" id="face-video" accept="video/mp4" onchange="previewMedia(this, 'face-vid-prev')" class="w-full text-xs text-gray-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:bg-gray-800 file:text-gray-200 hover:file:bg-gray-700 cursor-pointer" />
+          <div id="face-vid-prev-box" class="preview-box mt-2 rounded-lg p-2 hidden flex justify-center">
+            <video id="face-vid-prev" controls playsinline class="max-h-48 rounded"></video>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">NEW FACE PORTRAIT (CLEAR IMAGE)</label>
+          <input type="file" id="face-image" accept="image/*" onchange="previewMedia(this, 'face-img-prev')" class="w-full text-xs text-gray-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:bg-gray-800 file:text-gray-200 hover:file:bg-gray-700 cursor-pointer" />
+          <div id="face-img-prev-box" class="preview-box mt-2 rounded-lg p-2 hidden flex justify-center">
+            <img id="face-img-prev" class="max-h-48 rounded object-contain" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. CHARACTER SWAP -->
+      <div id="form-char" class="space-y-4 hidden">
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">SOURCE MOTION VIDEO (.MP4)</label>
+          <input type="file" id="char-video" accept="video/mp4" onchange="previewMedia(this, 'char-vid-prev')" class="w-full text-xs text-gray-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:bg-gray-800 file:text-gray-200 hover:file:bg-gray-700 cursor-pointer" />
+          <div id="char-vid-prev-box" class="preview-box mt-2 rounded-lg p-2 hidden flex justify-center">
+            <video id="char-vid-prev" controls playsinline class="max-h-48 rounded"></video>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 mb-1.5">TARGET CHARACTER REFERENCE (FULL BODY / OUTFIT)</label>
+          <input type="file" id="char-image" accept="image/*" onchange="previewMedia(this, 'char-img-prev')" class="w-full text-xs text-gray-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:bg-gray-800 file:text-gray-200 hover:file:bg-gray-700 cursor-pointer" />
+          <div id="char-img-prev-box" class="preview-box mt-2 rounded-lg p-2 hidden flex justify-center">
+            <img id="char-img-prev" class="max-h-48 rounded object-contain" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Run Button -->
+      <button onclick="startGeneration()" id="btn-run" class="mt-5 w-full py-3 rounded-lg bg-sky-500 hover:bg-sky-400 text-black font-semibold text-sm transition shadow-lg shadow-sky-500/20 active:scale-[0.99]">
+        Generate Output
+      </button>
+
+      <!-- Status Indicator -->
+      <div id="status-box" class="mt-4 hidden p-3 rounded-lg bg-gray-950 border border-gray-800 text-xs flex items-center justify-between">
+        <span id="status-text" class="text-sky-400">Processing...</span>
+        <div class="w-4 h-4 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    </div>
+
+    <!-- Output Preview & Download -->
+    <div id="result-box" class="mt-5 bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5 hidden shadow-2xl">
+      <div class="flex items-center justify-between mb-3 border-b border-gray-800 pb-2">
+        <h2 class="text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
+          ✨ Generation Complete
+        </h2>
+        <span class="text-[11px] text-gray-400 font-mono">Saved in Google Drive</span>
+      </div>
+
+      <div id="media-container" class="rounded-lg overflow-hidden border border-gray-800 max-h-[420px] flex justify-center bg-black"></div>
+
+      <div class="mt-4 flex gap-2">
+        <a id="btn-download" href="#" download class="flex-1 text-center py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shadow">
+          ⬇ Download Result
+        </a>
+        <a id="btn-view" href="#" target="_blank" class="px-4 py-2.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-medium transition">
+          🔍 Full Size
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeTab = 'edit';
+    const clientId = "client_" + Math.random().toString(36).substring(7);
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const saved = localStorage.getItem("comfy_backend_url");
+      if (saved) {
+        document.getElementById("serverUrl").value = saved;
+        saveAndVerifyUrl(false);
+      }
+    });
+
+    async function saveAndVerifyUrl(showAlert = true) {
+      const input = document.getElementById("serverUrl");
+      let url = input.value.trim().replace(/\/$/, "");
+      const badge = document.getElementById("conn-badge");
+      const btn = document.getElementById("btn-save-url");
+
+      if (!url) {
+        if (showAlert) alert("Please enter a valid URL.");
+        return;
+      }
+
+      btn.innerText = "⏳ Checking...";
+      try {
+        const res = await fetch(`${url}/system_stats`, { method: "GET" });
+        if (res.ok) {
+          localStorage.setItem("comfy_backend_url", url);
+          badge.innerText = "● Connected";
+          badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800";
+          if (showAlert) alert("✓ Connected successfully to Colab backend!");
+        } else {
+          throw new Error("Backend error");
+        }
+      } catch (err) {
+        localStorage.setItem("comfy_backend_url", url);
+        badge.innerText = "Saved (Unchecked)";
+        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-950 text-amber-400 border border-amber-800";
+        if (showAlert) alert("URL saved! Make sure the Colab notebook is actively running.");
+      } finally {
+        btn.innerText = "💾 Save & Connect";
+      }
+    }
+
+    function setTab(tab) {
+      activeTab = tab;
+      ['edit', 'face', 'char'].forEach(t => {
+        document.getElementById(`form-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        if(t === tab) {
+          btn.className = "tab-active py-2.5 rounded-lg border transition border-sky-500";
+        } else {
+          btn.className = "py-2.5 rounded-lg border border-gray-800 text-gray-400 hover:text-white transition";
+        }
+      });
+    }
+
+    function previewMedia(input, elementId) {
+      const file = input.files[0];
+      const previewEl = document.getElementById(elementId);
+      const containerBox = document.getElementById(`${elementId}-box`);
+
+      if (file) {
+        const fileUrl = URL.createObjectURL(file);
+        previewEl.src = fileUrl;
+        containerBox.classList.remove('hidden');
+      } else {
+        containerBox.classList.add('hidden');
+      }
+    }
+
+    async function uploadFile(url, file) {
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('overwrite', 'true');
+      const res = await fetch(`${url}/upload/image`, { method: 'POST', body: formData });
+      if (!res.ok) throw new Error("Upload failed. Ensure Colab server is reachable.");
+      const data = await res.json();
+      return data.name;
+    }
+
+    async function startGeneration() {
+      let serverUrl = document.getElementById('serverUrl').value.trim().replace(/\/$/, "");
+      if (!serverUrl) return alert("Please enter and save your Colab Cloudflare URL first!");
+
+      const statusBox = document.getElementById('status-box');
+      const statusText = document.getElementById('status-text');
+      const resultBox = document.getElementById('result-box');
+      const mediaContainer = document.getElementById('media-container');
+      const btnRun = document.getElementById('btn-run');
+
+      try {
+        btnRun.disabled = true;
+        btnRun.classList.add('opacity-50');
+        statusBox.classList.remove('hidden');
+        resultBox.classList.add('hidden');
+
+        let workflow = {};
+        const randomSeed = Math.floor(Math.random() * 1000000000);
+
+        if (activeTab === 'edit') {
+          const file = document.getElementById('edit-image').files[0];
+          const prompt = document.getElementById('edit-prompt').value.trim();
+          const denoise = parseFloat(document.getElementById('edit-denoise').value);
+          if (!file) throw new Error("Select an image first.");
+
+          statusText.innerText = "1/3 Uploading image...";
+          const uploadedName = await uploadFile(serverUrl, file);
+
+          statusText.innerText = "2/3 Submitting task to Wan2.2...";
+          workflow = {
+            "1": {
+              "class_type": "LoadImage",
+              "inputs": { "image": uploadedName }
+            },
+            "2": {
+              "class_type": "WanVideoModelLoader",
+              "inputs": {
+                "model": "wan2.2_ti2v_5B_fp8_e4m3fn.safetensors",
+                "base_precision": "bf16",
+                "quantization": "disabled",
+                "load_device": "offload_device"
+              }
+            },
+            "3": {
+              "class_type": "WanVideoVAELoader",
+              "inputs": {
+                "model_name": "Wan2.2_VAE.safetensors"
+              }
+            },
+            "4": {
+              "class_type": "WanVideoTextEncode",
+              "inputs": {
+                "text_encoder": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+                "prompt": prompt || "cinematic lighting, highly detailed 8k",
+                "negative_prompt": "",
+                "force_offload": true
+              }
+            },
+            "5": {
+              "class_type": "WanVideoImageEncode",
+              "inputs": {
+                "vae": ["3", 0],
+                "image": ["1", 0]
+              }
+            },
+            "6": {
+              "class_type": "WanVideoSampler",
+              "inputs": {
+                "model": ["2", 0],
+                "positive": ["4", 0],
+                "image_embeds": ["5", 0],
+                "steps": 25,
+                "cfg": 5.0,
+                "shift": 5.0,
+                "seed": randomSeed,
+                "scheduler": "FlowEuler",
+                "riflex_freq_index": 0,
+                "force_offload": true,
+                "denoise": denoise
+              }
+            },
+            "7": {
+              "class_type": "WanVideoDecode",
+              "inputs": {
+                "vae": ["3", 0],
+                "samples": ["6", 0],
+                "tile_x": 0,
+                "tile_y": 0,
+                "tile_stride_x": 0,
+                "tile_stride_y": 0
+              }
+            },
+            "8": {
+              "class_type": "SaveImage",
+              "inputs": {
+                "images": ["7", 0],
+                "filename_prefix": "Studio_Edit"
+              }
+            }
+          };
+        } 
+        else if (activeTab === 'face') {
+          const vFile = document.getElementById('face-video').files[0];
+          const iFile = document.getElementById('face-image').files[0];
+          if (!vFile || !iFile) throw new Error("Select both target video and portrait photo.");
+
+          statusText.innerText = "1/3 Uploading video & face image...";
+          const vName = await uploadFile(serverUrl, vFile);
+          const iName = await uploadFile(serverUrl, iFile);
+
+          statusText.innerText = "2/3 Submitting ReActor swap task...";
+          workflow = {
+            "1": {
+              "class_type": "VHS_LoadVideo",
+              "inputs": { "video": vName, "force_rate": 0, "frame_load_cap": 160 }
+            },
+            "2": {
+              "class_type": "LoadImage",
+              "inputs": { "image": iName }
+            },
+            "3": {
+              "class_type": "ReActorFaceSwap",
+              "inputs": {
+                "enabled": true,
+                "swap_model": "inswapper_128.onnx",
+                "facedetection": "buffalo_l",
+                "face_restore_model": "none",
+                "face_restore_visibility": 1.0,
+                "codeformer_weight": 0.5,
+                "detect_gender_source": "no",
+                "detect_gender_input": "no",
+                "source_faces_index": "0",
+                "input_faces_index": "0",
+                "console_log_level": 1,
+                "source_image": ["2", 0],
+                "input_image": ["1", 0]
+              }
+            },
+            "4": {
+              "class_type": "VHS_VideoCombine",
+              "inputs": {
+                "images": ["3", 0],
+                "frame_rate": 16,
+                "loop_count": 0,
+                "filename_prefix": "ReActor_Swap",
+                "format": "video/h264-mp4",
+                "pingpong": false,
+                "save_output": true
+              }
+            }
+          };
+        } 
+        else if (activeTab === 'char') {
+          const vFile = document.getElementById('char-video').files[0];
+          const iFile = document.getElementById('char-image').files[0];
+          if (!vFile || !iFile) throw new Error("Select motion video and character image.");
+
+          statusText.innerText = "1/3 Uploading source video & character...";
+          const vName = await uploadFile(serverUrl, vFile);
+          const iName = await uploadFile(serverUrl, iFile);
+
+          statusText.innerText = "2/3 Submitting character re-synthesis...";
+          workflow = {
+            "1": {
+              "class_type": "VHS_LoadVideo",
+              "inputs": { "video": vName, "frame_load_cap": 160 }
+            },
+            "2": {
+              "class_type": "LoadImage",
+              "inputs": { "image": iName }
+            },
+            "3": {
+              "class_type": "WanVideoModelLoader",
+              "inputs": {
+                "model": "wan2.2_ti2v_5B_fp8_e4m3fn.safetensors",
+                "base_precision": "bf16",
+                "quantization": "disabled",
+                "load_device": "offload_device"
+              }
+            },
+            "4": {
+              "class_type": "WanVideoVAELoader",
+              "inputs": { "model_name": "Wan2.2_VAE.safetensors" }
+            },
+            "5": {
+              "class_type": "WanVideoImageEncode",
+              "inputs": {
+                "vae": ["4", 0],
+                "image": ["2", 0]
+              }
+            },
+            "6": {
+              "class_type": "WanVideoSampler",
+              "inputs": {
+                "model": ["3", 0],
+                "image_embeds": ["5", 0],
+                "steps": 25,
+                "cfg": 5.0,
+                "shift": 5.0,
+                "seed": randomSeed,
+                "scheduler": "FlowEuler",
+                "riflex_freq_index": 0,
+                "force_offload": true,
+                "denoise": 0.65
+              }
+            },
+            "7": {
+              "class_type": "WanVideoDecode",
+              "inputs": {
+                "vae": ["4", 0],
+                "samples": ["6", 0],
+                "tile_x": 0,
+                "tile_y": 0,
+                "tile_stride_x": 0,
+                "tile_stride_y": 0
+              }
+            },
+            "8": {
+              "class_type": "VHS_VideoCombine",
+              "inputs": {
+                "images": ["7", 0],
+                "frame_rate": 16,
+                "loop_count": 0,
+                "filename_prefix": "Char_Swap",
+                "format": "video/h264-mp4",
+                "pingpong": false,
+                "save_output": true
+              }
+            }
+          };
+        }
+
+        // Post execution request
+        const promptRes = await fetch(`${serverUrl}/prompt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: workflow, client_id: clientId })
+        });
+        if (!promptRes.ok) throw new Error("ComfyUI rejected prompt execution.");
+        const promptData = await promptRes.json();
+        const promptId = promptData.prompt_id;
+
+        statusText.innerText = "3/3 Rendering on GPU (please wait)...";
+
+        // Poll history
+        let completed = false;
+        while (!completed) {
+          await new Promise(r => setTimeout(r, 4000));
+          const historyRes = await fetch(`${serverUrl}/history/${promptId}`);
+          const historyData = await historyRes.json();
+          
+          if (historyData[promptId]) {
+            completed = true;
+            const outputs = historyData[promptId].outputs;
+            let outputFilename = null;
+            let isVideo = false;
+
+            for (const nodeId in outputs) {
+              if (outputs[nodeId].images && outputs[nodeId].images.length > 0) {
+                outputFilename = outputs[nodeId].images[0].filename;
+              }
+              if (outputs[nodeId].gifs && outputs[nodeId].gifs.length > 0) {
+                outputFilename = outputs[nodeId].gifs[0].filename;
+                isVideo = true;
+              }
+            }
+
+            if (!outputFilename) throw new Error("Render finished but no file was returned.");
+
+            const fileUrl = `${serverUrl}/view?filename=${outputFilename}&type=output`;
+            
+            mediaContainer.innerHTML = isVideo 
+              ? `<video src="${fileUrl}" controls autoplay loop playsinline class="w-full h-auto max-h-[420px] rounded"></video>`
+              : `<img src="${fileUrl}" class="w-full h-auto object-contain max-h-[420px] rounded" />`;
+            
+            const btnDownload = document.getElementById('btn-download');
+            const btnView = document.getElementById('btn-view');
+            btnDownload.href = fileUrl;
+            btnView.href = fileUrl;
+
+            resultBox.classList.remove('hidden');
+            statusBox.classList.add('hidden');
+            resultBox.scrollIntoView({ behavior: 'smooth' });
+          }
+        }
+      } catch (err) {
+        alert("Error: " + err.message);
+        statusBox.classList.add('hidden');
+      } finally {
+        btnRun.disabled = false;
+        btnRun.classList.remove('opacity-50');
+      }
+    }
+  </script>
+</body>
+</html>
